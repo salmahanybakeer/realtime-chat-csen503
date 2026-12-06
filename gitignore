@@ -1,0 +1,25 @@
+# Dependencies (rebuilt with: npm install)
+node_modules/
+
+# Database created when the server runs (real accounts and messages)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.db-journal
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment / secrets
+.env
+.env.*
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor folders
+.vscode/
+.idea/
