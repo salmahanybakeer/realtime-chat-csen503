@@ -35,7 +35,27 @@
       <button id="logout-button" type="button">Log out</button>
     </header>
 
-    <!-- The chat list and the conversation screens come in the next step. -->
+        <!-- List screen: one row per user and per group. app.js builds the rows. -->
+    <section id="list-screen" class="screen">
+      <ul id="chat-list"></ul>
+    </section>
+
+    <!-- Conversation screen: the open chat. Hidden until the user picks a chat. -->
+    <section id="conversation-screen" class="screen" hidden>
+      <div class="conversation-header">
+        <button id="back-button" type="button" aria-label="Back to chats">&larr;</button>
+        <h2 id="chat-title"></h2>
+      </div>
+
+      <!-- Messages of the open chat. app.js adds them with textContent, never innerHTML. -->
+      <div id="chat-log"></div>
+
+      <!-- Composer: Enter adds a new line; the Send button or Ctrl+Enter sends. -->
+      <div class="composer">
+        <textarea id="message-input" rows="1" dir="auto" placeholder="Message"></textarea>
+        <button id="send-button" type="button">Send</button>
+      </div>
+    </section>
   </div>
 </body>
 </html>
