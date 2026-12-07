@@ -17,6 +17,25 @@
   <div id="auth-view">LOGIN AREA</div>
 
   <!-- Chat view. Hidden until the user has logged in. -->
-  <div id="chat-view" hidden>CHAT AREA</div>
+    <div id="chat-view" hidden>
+    <!-- Top bar: connection status, protocol switch and actions. -->
+    <header class="top-bar">
+      <!-- Connection status: app.js sets the class to online (green), connecting (orange) or offline (red). -->
+      <span id="status-dot" class="offline" title="Connection status"></span>
+
+      <!-- Protocol switch: app.js reconnects with the chosen protocol, no restart needed. -->
+      <select id="protocol-select" aria-label="Protocol">
+        <option value="ws">WebSocket</option>
+        <option value="lp">Long-polling</option>
+      </select>
+
+      <button id="new-group-button" type="button">New group</button>
+      <!-- Ping test: 20 round trips, shows min / avg / max ms (used in the performance report). -->
+      <button id="ping-button" type="button">Ping test</button>
+      <button id="logout-button" type="button">Log out</button>
+    </header>
+
+    <!-- The chat list and the conversation screens come in the next step. -->
+  </div>
 </body>
 </html>
