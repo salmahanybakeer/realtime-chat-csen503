@@ -55,3 +55,63 @@ body {
 #status-dot.online     { background: #25d366; } /* green  */
 #status-dot.connecting { background: #f5a623; } /* orange */
 #status-dot.offline    { background: #e53935; } /* red    */
+
+/* Each screen fills the space under the top bar and scrolls on its own. */
+.screen {
+  flex: 1;
+  min-height: 0;     /* lets a flex child shrink, so its own scrollbar works */
+  display: flex;
+  flex-direction: column;
+}
+
+/* Chat list: no bullets, white background, scrolls when long. */
+#chat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  background: #fff;
+}
+
+/* One row per chat, built by app.js:
+   li.chat-row[.online] > span.online-dot + div.chat-info(.chat-name, .chat-last) + span.badge */
+.chat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-bottom: 1px solid #e5e5e5;
+  cursor: pointer;
+}
+.chat-row:active { background: #f0f0f0; }   /* feedback when tapped */
+
+/* Green dot only when the row has the class "online" (set by app.js). */
+.online-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.chat-row.online .online-dot { background: #25d366; }
+
+/* Name above last message; a long last message is cut with "..." instead of wrapping. */
+.chat-info { flex: 1; min-width: 0; }
+.chat-name { font-weight: 600; }
+.chat-last {
+  color: #667;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Unread badge: a green pill with the count. */
+.badge {
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 11px;
+  background: #25d366;
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
