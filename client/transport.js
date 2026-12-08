@@ -180,13 +180,94 @@
       if (ws) ws.close();
     }
 
-    // (heartbeat, reconnect and ping go here, in the next step)
+    // ----- Heartbeat: notice a dead connection even when the browser doesn't -----
+
+    // Every 5 s send a ping. If nothing has arrived for 12 s, the connection is dead.
+    function startHeartbeat() {
+      stopHeartbeat();
+      pingTimer = setInterval(() => {
+        if (Date.now() - lastHeard > 12000) {
+          forget();    // dead: drop it now...
+          onClose();   // ...and handle it like any other disconnect
+          return;
+        }
+        sendFrame({ type: 'ping', t: Date.now() });
+      }, 5000);
+    }
+
+    // Stop the heartbeat timer.
+    function stopHeartbeat() {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
+
+    // Drop the current connection without waiting for the browser.
+    // We unhook its events first, so the old connection can't trigger anything later.
+    function forget() {
+      if (!ws) return;
+      ws.onopen = ws.onmessage = ws.onclose = null;
+      ws.close();
+      ws = null;
+    }
+
+    // ----- Reconnect -----
+
+    // The connection closed (network lost, server restarted, or dead connection).
+    // Unless we stopped for good, try again after a short wait that grows each time.
+    function onClose() {
+      authed = false;
+      stopHeartbeat();
+      if (closed) return;
+      setStatus('offline');
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(connect, retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 5000);   // 0.5s, 1s, 2s, 4s, then 5s max
+    }
+
+    // Reconnect right now (network came back, or the page is visible again).
+    // Skip it if the connection is open and we heard from the server in the last 5 s.
+    function reconnectNow() {
+      if (closed) return;
+      const isOpen = ws && ws.readyState === WebSocket.OPEN;
+      if (isOpen && Date.now() - lastHeard < 5000) return;
+      clearTimeout(retryTimer);
+      stopHeartbeat();
+      forget();
+      retryDelay = 500;
+      connect();
+    }
+
+    // ----- Ping test (the "Ping test" button) -----
+
+    const waitingPings = new Map();   // ping time -> function that finishes that ping
+
+    // Send one ping. Returns a Promise that gives the round-trip time in ms.
+    function ping() {
+      return new Promise((resolve, reject) => {
+        if (!authed) return reject(new Error('not connected'));
+        const t = performance.now();          // precise clock, with decimals
+        waitingPings.set(t, resolve);
+        sendFrame({ type: 'ping', t });
+        // Give up after 5 s if no pong comes back.
+        setTimeout(() => {
+          if (waitingPings.delete(t)) reject(new Error('timeout'));
+        }, 5000);
+      });
+    }
+
+    // A pong arrived. If it answers a test ping, finish that ping with the time it took.
+    // (Pongs for heartbeat pings aren't in waitingPings, so they're simply ignored.)
+    function gotPong(frame) {
+      const resolve = waitingPings.get(frame.t);
+      if (!resolve) return;
+      waitingPings.delete(frame.t);
+      resolve(performance.now() - frame.t);
+    }
 
     connect();   // start connecting straight away
     return { transmit, reconnectNow, ping, close };
   }
 
-  // (long-polling part goes here, in a later step)
 
   // The only name this file puts on the page.
   window.Transport = { create };
