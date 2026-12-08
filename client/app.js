@@ -228,6 +228,116 @@
     addGroup(group);
     renderList();
   }
+  // ----- Receiving messages -----
+
+  // Which chat a message belongs to.
+  // Group messages always go to "group:<id>", so they never show up in a 1-to-1 chat.
+  // 1-to-1 messages go to the other person: the sender, or the receiver if I sent it.
+  function chatKeyOf(m) {
+    if (m.toType === 'group') return 'group:' + m.to;
+    return 'user:' + (m.from === state.me ? m.to : m.from);
+  }
+
+  // New messages arrived from the server (both protocols call this).
+  function onMessages(msgs) {
+    const changed = new Set();   // keys of the chats that got something new
+
+    for (const m of msgs) {
+      // 1. Remember the highest seq. On reconnect we ask for everything after it.
+      state.lastSeq = Math.max(state.lastSeq, m.seq);
+
+      // 2. Duplicate filter: each message is known by "sender:id".
+      const k = m.from + ':' + m.id;
+      const known = state.seen.get(k);
+      if (known) {
+        if (known.pending) {          // my own grey message: the server has it, so it's sent
+          known.pending = false;
+          changed.add(chatKeyOf(known));
+        }
+        continue;                     // already shown: skip it
+      }
+
+      // 3. A new message: add it to its chat.
+      const msg = { ...m };
+      state.seen.set(k, msg);
+      const key = chatKeyOf(msg);
+      const chat = ensureChat(key);
+      chat.messages.push(msg);
+      if (key !== state.active && msg.from !== state.me) chat.unread += 1;
+      if (msg.toType === 'group' && !state.groups.has(msg.to)) loadGroups();   // unknown group
+      changed.add(key);
+    }
+
+    if (changed.size === 0) return;
+    renderList();
+    if (changed.has(state.active)) renderLog();
+  }
+
+  // A message came from a group we don't know yet: reload my groups to get its name.
+  async function loadGroups() {
+    try {
+      const groups = await API.groups(state.token);
+      groups.forEach(addGroup);
+      renderList();
+      if (state.active) $('chat-title').textContent = state.chats.get(state.active).title;
+    } catch {
+      // Not serious: the chat just shows the group's id until next time.
+    }
+  }
+
+  let shownChat = null;   // which chat the log is showing now
+
+  // Redraw the messages of the open chat.
+  function renderLog() {
+    const chat = state.chats.get(state.active);
+    if (!chat) return;
+    const log = $('chat-log');
+
+    // Stay at the bottom if the user was already near it (or just opened this chat).
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    const switched = shownChat !== state.active;
+    shownChat = state.active;
+
+    log.replaceChildren(...chat.messages.map((m) => makeBubble(m, chat)));
+    if (nearBottom || switched) log.scrollTop = log.scrollHeight;
+  }
+
+  // Build one message bubble (same structure as style.css).
+  // The text goes in with textContent, never innerHTML, so it shows exactly as typed.
+  function makeBubble(m, chat) {
+    const mine = m.from === state.me;
+    const bubble = document.createElement('div');
+    bubble.className = 'msg';
+    if (mine) bubble.classList.add('mine');           // right side
+    if (m.pending) bubble.classList.add('pending');   // grey, with a clock
+
+    // In groups, show who sent it (not on my own messages).
+    if (chat.type === 'group' && !mine) {
+      const sender = document.createElement('div');
+      sender.className = 'msg-sender';
+      sender.textContent = m.from;
+      bubble.append(sender);
+    }
+
+    const text = document.createElement('div');
+    text.className = 'msg-text';
+    text.dir = 'auto';            // Arabic right-to-left, English left-to-right
+    text.textContent = m.text;    // exactly as typed
+    bubble.append(text);
+
+    const meta = document.createElement('div');
+    meta.className = 'msg-meta';
+    meta.textContent = Util.formatTime(m.sentAt);
+    bubble.append(meta);
+
+    if (m.error) {                // the server refused this message
+      const note = document.createElement('div');
+      note.className = 'msg-error';
+      note.textContent = m.error;
+      bubble.append(note);
+    }
+    return bubble;
+  }
   
   // The only name this file puts on the page.
   window.App = { start };
