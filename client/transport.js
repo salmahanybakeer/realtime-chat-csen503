@@ -267,7 +267,131 @@
     connect();   // start connecting straight away
     return { transmit, reconnectNow, ping, close };
   }
+  
+  // ---------- Protocol B: HTTP long-polling ----------
+  // No open connection: the phone keeps asking "anything new after lastSeq?",
+  // and the server holds each question for up to 8 s until it has an answer.
+  function lpImpl(shared) {
+    const { opts, setStatus, gotSent, gotError, resendOutbox } = shared;
 
+    const cid = Util.newId();   // this phone's client id, so the server can count it as connected
+    let closed = false;         // true after close(): stop polling
+    let wasOnline = false;      // did the last poll work? (tells us when we just came back)
+    let retryDelay = 1000;      // wait after a failed poll: 1s, 2s, 4s, max 5s
+    let controller = null;      // cancel button for the poll that is waiting right now
+    let skipWait = false;       // true when we cancelled a poll on purpose, to start a fresh one
+    let wakeUp = null;          // ends the wait between failed polls early
+
+    // Every request carries our token, so the server knows who we are.
+    const authHeaders = { Authorization: 'Bearer ' + opts.token };
+
+    // Wait ms milliseconds. wakeUp() can end the wait early.
+    function sleep(ms) {
+      return new Promise((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        wakeUp = () => { clearTimeout(timer); resolve(); };
+      });
+    }
+
+    // Keep polling until close(): one poll, then straight away the next.
+    async function loop() {
+      while (!closed) {
+        await pollOnce();
+      }
+    }
+
+    // One poll: ask for everything after lastSeq and handle the answer.
+    async function pollOnce() {
+      controller = new AbortController();
+      // The server always answers within 8 s. No answer in 15 s = the network is dead.
+      const timer = setTimeout(() => controller.abort(), 15000);
+      try {
+        const url = '/api/lp/poll?after=' + opts.getLastSeq() + '&cid=' + encodeURIComponent(cid);
+        const res = await fetch(url, { headers: authHeaders, cache: 'no-store', signal: controller.signal });
+
+        if (res.status === 401) {          // bad token: polling again won't help
+          closed = true;
+          opts.onError({ code: 'not_authenticated', message: 'Please log in again' });
+          return;
+        }
+        if (!res.ok) throw new Error('poll failed: ' + res.status);
+
+        const data = await res.json();     // { messages, online, groups }
+        setStatus('online');
+        retryDelay = 1000;
+        if (!wasOnline) {                  // we just came back: resend anything unconfirmed
+          wasOnline = true;
+          resendOutbox();
+        }
+        opts.onPresence(data.online);
+        data.groups.forEach((g) => opts.onGroup(g));
+        if (data.messages.length > 0) opts.onMessages(data.messages);
+        // No ack needed: the next poll's "after=" tells the server what we already have.
+      } catch (err) {
+        if (closed) return;
+        if (skipWait) {                    // we cancelled it on purpose: poll again at once
+          skipWait = false;
+          return;
+        }
+        // Network problem: show offline, wait a bit (longer each time), then try again.
+        wasOnline = false;
+        setStatus('offline');
+        await sleep(retryDelay);
+        wakeUp = null;
+        retryDelay = Math.min(retryDelay * 2, 5000);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // Send a chat message with its own HTTP request.
+    // If the network fails, it stays in the outbox and is resent after the next good poll.
+    async function transmit(req) {
+      try {
+        const res = await fetch('/api/lp/send', {
+          method: 'POST',
+          headers: { ...authHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify(req),
+        });
+        const answer = await res.json();   // {type:'sent',...} or {type:'error',...}
+        if (answer.type === 'sent') gotSent(answer);
+        else gotError(answer);
+      } catch {
+        // network problem: nothing to do, the outbox keeps the message
+      }
+    }
+
+    // Reconnect right now (network came back, or the page is visible again).
+    function reconnectNow() {
+      if (closed) return;
+      retryDelay = 1000;
+      if (wakeUp) {
+        wakeUp();                          // we were waiting after an error: stop waiting
+      } else if (controller) {
+        skipWait = true;                   // a poll is waiting: cancel it and start a fresh one
+        controller.abort();
+      }
+    }
+
+    // Measure one round trip with GET /api/lp/ping. Gives the time in ms.
+    async function ping() {
+      const start = performance.now();
+      const res = await fetch('/api/lp/ping?t=' + Date.now(), { headers: authHeaders, cache: 'no-store' });
+      if (!res.ok) throw new Error('ping failed');
+      await res.json();
+      return performance.now() - start;
+    }
+
+    // Stop for good (logout or protocol switch).
+    function close() {
+      closed = true;
+      if (wakeUp) wakeUp();
+      if (controller) controller.abort();
+    }
+
+    loop();   // start polling straight away
+    return { transmit, reconnectNow, ping, close };
+  }
 
   // The only name this file puts on the page.
   window.Transport = { create };
