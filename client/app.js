@@ -218,8 +218,16 @@
   }
 
   // Who's online changed: remember it and redraw the green dots.
+  // An online user we don't know yet registered after we loaded the user list:
+  // add them now, so they appear without refreshing the page.
   function onPresence(online) {
     state.online = new Set(online);
+    for (const name of online) {
+      if (name !== state.me && !state.users.includes(name)) {
+        state.users.push(name);        // so the New group dialog lists them too
+        ensureChat('user:' + name);
+      }
+    }
     renderList();
   }
 
