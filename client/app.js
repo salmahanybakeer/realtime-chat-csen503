@@ -409,7 +409,75 @@
     }
     console.warn('Server error:', err);
   }
-  
+    // ----- Top-bar buttons -----
+
+  // Hook up the protocol menu and the three buttons in the top bar.
+  function setupTopBar() {
+    $('protocol-select').onchange = switchProtocol;
+    $('ping-button').onclick = pingTest;
+    $('new-group-button').onclick = openGroupDialog;
+    $('logout-button').onclick = logout;
+  }
+
+  // Switch between WebSocket and long-polling without reloading the page.
+  // lastSeq and all chats are kept, so nothing is lost or shown twice.
+  function switchProtocol() {
+    const protocol = $('protocol-select').value;   // 'ws' or 'lp'
+    if (protocol === state.protocol) return;
+    state.protocol = protocol;
+    localStorage.setItem('chat.protocol', protocol);
+    if (!state.transport) return;                 // not logged in yet: just remember the choice
+
+    state.transport.close();
+    connect();
+
+    // Messages still waiting in the old connection's outbox: hand them to the new one.
+    // Safe: the server ignores ids it already has.
+    for (const m of state.seen.values()) {
+      if (m.pending && m.from === state.me) {
+        state.transport.send({ id: m.id, to: m.to, toType: m.toType, text: m.text, sentAt: m.sentAt });
+      }
+    }
+  }
+
+  // Ping test: 20 round trips one after another, then show min / average / max in ms.
+  // Member 2 uses these numbers in the performance report.
+  async function pingTest() {
+    const button = $('ping-button');
+    button.disabled = true;
+    button.textContent = 'Testing...';
+    const times = [];
+    try {
+      for (let i = 0; i < 20; i++) {
+        times.push(await state.transport.ping());
+      }
+      const min = Math.min(...times);
+      const max = Math.max(...times);
+      const avg = times.reduce((sum, t) => sum + t, 0) / times.length;
+      console.log('Ping times (ms):', times);   // all 20 samples, for the report
+      const name = state.protocol === 'ws' ? 'WebSocket' : 'Long-polling';
+      alert(name + ' ping, 20 tries:\nmin ' + min.toFixed(1) + ' ms\navg ' +
+            avg.toFixed(1) + ' ms\nmax ' + max.toFixed(1) + ' ms');
+    } catch (err) {
+      alert('Ping test failed: ' + err.message);
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Ping test';
+    }
+  }
+
+  // Open Member 4's "New group" dialog. When a group is created, add it and open its chat.
+  function openGroupDialog() {
+    GroupUI.open({
+      token: state.token,
+      me: state.me,
+      users: state.users,
+      onCreated(group) {
+        addGroup(group);
+        openChat('group:' + group.id);
+      },
+    });
+  }
   // The only name this file puts on the page.
   window.App = { start };
 
