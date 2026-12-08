@@ -338,6 +338,77 @@
     }
     return bubble;
   }
+
+    // ----- Sending messages -----
+
+  // Hook up the Send button and the Ctrl+Enter shortcut. A plain Enter adds a new line.
+  function setupSending() {
+    $('send-button').onclick = sendMessage;
+    $('message-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();   // don't add a new line
+        sendMessage();
+      }
+    });
+  }
+
+  // Send what's in the message box to the open chat.
+  function sendMessage() {
+    const input = $('message-input');
+    const text = input.value;                // exactly as typed: never trimmed or changed
+    if (text.trim() === '') return;          // only refuse empty or spaces-only messages
+
+    const chat = state.chats.get(state.active);
+    if (!chat) return;
+
+    // The SendRequest from Part A (A8).
+    const req = {
+      id: Util.newId(),
+      to: chat.key.slice(chat.key.indexOf(':') + 1),   // "jannah" or the group id "7"
+      toType: chat.type,                               // "user" or "group"
+      text,
+      sentAt: Date.now(),
+    };
+
+    // Show it straight away as pending (grey, clock), and remember it for the duplicate filter.
+    const msg = { ...req, from: state.me, pending: true };
+    state.seen.set(state.me + ':' + req.id, msg);
+    chat.messages.push(msg);
+
+    input.value = '';
+    renderList();
+    renderLog();
+    $('chat-log').scrollTop = $('chat-log').scrollHeight;   // always show my new message
+
+    state.transport.send(req);   // outbox first, then the network
+  }
+
+  // The server saved my message: turn the grey clock into a tick.
+  // (lastSeq isn't changed here: my own copy also arrives later as a normal message.)
+  function onSent(sent) {
+    const msg = state.seen.get(state.me + ':' + sent.id);
+    if (!msg || !msg.pending) return;
+    msg.pending = false;
+    if (chatKeyOf(msg) === state.active) renderLog();
+  }
+
+  // Something went wrong.
+  function onError(err) {
+    // Login no longer valid: log out, which shows the login screen again.
+    if (err.code === 'not_authenticated') {
+      logout();
+      return;
+    }
+    // The server refused one of my messages: show a red note under it.
+    const msg = err.id && state.seen.get(state.me + ':' + err.id);
+    if (msg) {
+      msg.pending = false;
+      msg.error = err.message || err.code;
+      if (chatKeyOf(msg) === state.active) renderLog();
+      return;
+    }
+    console.warn('Server error:', err);
+  }
   
   // The only name this file puts on the page.
   window.App = { start };
