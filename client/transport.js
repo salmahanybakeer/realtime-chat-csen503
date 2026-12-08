@@ -83,7 +83,110 @@
     };
   }
 
-  // (WebSocket and long-polling parts go here, in the next steps.)
+  // ---------- Protocol A: WebSocket ----------
+  // One connection that stays open. The server can push messages to us at any time.
+  function wsImpl(shared) {
+    const { opts, setStatus, gotSent, gotError, resendOutbox } = shared;
+
+    let ws = null;          // the current WebSocket connection
+    let authed = false;     // true once the server accepted our token
+    let closed = false;     // true after close(): never reconnect again
+    let lastHeard = 0;      // time we last received anything from the server (ms)
+    let retryDelay = 500;   // how long to wait before reconnecting (grows: 0.5s, 1s, 2s, 4s, max 5s)
+    let retryTimer = null;  // the waiting reconnect, so we can cancel it
+    let pingTimer = null;   // the heartbeat that runs every 5 seconds
+    let batch = [];         // messages that arrived together, waiting to go to app.js
+
+    // Open a new connection to the server (same address as the page, path /ws).
+    function connect() {
+      if (closed) return;
+      authed = false;
+      setStatus('connecting');
+      const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      ws = new WebSocket(scheme + location.host + '/ws');
+      ws.onopen = onOpen;
+      ws.onmessage = onFrame;
+      ws.onclose = onClose;   // also runs after any connection error
+    }
+
+    // Connected: log in first. lastSeq tells the server which messages we already have.
+    function onOpen() {
+      lastHeard = Date.now();
+      sendFrame({ type: 'auth', token: opts.token, lastSeq: opts.getLastSeq() });
+    }
+
+    // Send one frame to the server, as JSON. Only if the connection is open.
+    function sendFrame(obj) {
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+    }
+
+    // A frame arrived from the server: look at its type and act on it.
+    function onFrame(event) {
+      lastHeard = Date.now();
+      let frame;
+      try {
+        frame = JSON.parse(event.data);
+      } catch {
+        return;   // not valid JSON: ignore it
+      }
+
+      switch (frame.type) {
+        case 'auth_ok':          // logged in
+          authed = true;
+          retryDelay = 500;      // good connection: next reconnect waits the minimum again
+          setStatus('online');
+          opts.onPresence(frame.online);
+          resendOutbox();        // resend anything the server hasn't confirmed yet
+          startHeartbeat();
+          break;
+        case 'auth_error':       // bad token: reconnecting won't help, so stop
+          closed = true;
+          ws.close();
+          opts.onError({ code: 'not_authenticated', message: frame.message });
+          break;
+        case 'msg':              // a message for us: collect it (see flushBatch)
+          batch.push(frame);
+          if (batch.length === 1) setTimeout(flushBatch, 0);
+          break;
+        case 'sent':     gotSent(frame); break;              // server saved our message
+        case 'error':    gotError(frame); break;             // server refused something
+        case 'presence': opts.onPresence(frame.online); break;
+        case 'group':    opts.onGroup(frame.group); break;   // we were added to a group
+        case 'pong':     gotPong(frame); break;              // answer to our ping
+      }
+    }
+
+    // Many msg frames often arrive at once (e.g. after a reconnect).
+    // Give them to app.js together, then ack the highest seq once.
+    function flushBatch() {
+      const msgs = batch;
+      batch = [];
+      opts.onMessages(msgs);
+      const highest = Math.max(...msgs.map((m) => m.seq));
+      sendFrame({ type: 'ack', seq: highest });
+    }
+
+    // Send a chat message now if we're logged in.
+    // If not, do nothing: it's in the outbox and goes out after the next auth_ok.
+    function transmit(req) {
+      if (authed) sendFrame({ type: 'send', ...req });
+    }
+
+    // Stop for good (logout or protocol switch).
+    function close() {
+      closed = true;
+      clearTimeout(retryTimer);
+      stopHeartbeat();
+      if (ws) ws.close();
+    }
+
+    // (heartbeat, reconnect and ping go here, in the next step)
+
+    connect();   // start connecting straight away
+    return { transmit, reconnectNow, ping, close };
+  }
+
+  // (long-polling part goes here, in a later step)
 
   // The only name this file puts on the page.
   window.Transport = { create };
