@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Real-Time Chat</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <!--
+    index.html - the single page of the phone web app (all views).
+    Owner: Member 3. Provides the element ids from Part A (A14);
+    app.js shows one view at a time with the `hidden` attribute.
+  -->
+
+    <!-- Login / register view. Member 4's AuthUI.mount() draws the form inside it. -->
+    <div id="auth-view">LOGIN AREA</div>
+
+    <!-- Chat view. Hidden until the user has logged in. -->
+    <div id="chat-view" hidden>
+        <!-- Top bar: connection status, protocol switch and actions. -->
+        <header class="top-bar">
+            <!-- Connection status: app.js sets the class to online (green), connecting (orange) or offline (red). -->
+            <span id="status-dot" class="offline" title="Connection status"></span>
+
+            <!-- Protocol switch: app.js reconnects with the chosen protocol, no restart needed. -->
+            <select id="protocol-select" aria-label="Protocol">
+                <option value="ws">WebSocket</option>
+                <option value="lp">Long-polling</option>
+            </select>
+
+            <button id="new-group-button" type="button">New group</button>
+            <!-- Ping test: 20 round trips, shows min / avg / max ms (used in the performance report). -->
+            <button id="ping-button" type="button">Ping test</button>
+            <button id="logout-button" type="button">Log out</button>
+        </header>
+
+        <!-- List screen: one row per user and per group. app.js builds the rows. -->
+        <section id="list-screen" class="screen">
+            <ul id="chat-list"></ul>
+        </section>
+
+        <!-- Conversation screen: the open chat. Hidden until the user picks a chat. -->
+        <section id="conversation-screen" class="screen" hidden>
+            <div class="conversation-header">
+                <button id="back-button" type="button" aria-label="Back to chats">&larr;</button>
+                <h2 id="chat-title"></h2>
+            </div>
+
+            <!-- Messages of the open chat. app.js adds them with textContent, never innerHTML. -->
+            <div id="chat-log"></div>
+
+            <!-- Composer: Enter adds a new line; the Send button or Ctrl+Enter sends. -->
+            <div class="composer">
+                <textarea id="message-input" rows="1" dir="auto" placeholder="Message"></textarea>
+                <button id="send-button" type="button">Send</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- "New group" dialog. Empty on purpose: Member 4's GroupUI.open() fills it. -->
+    <dialog id="group-dialog"></dialog>
+
+    <!-- Scripts, in the order fixed by Part A (A14). Each file defines one global
+       object, and later files use the globals of earlier ones. -->
+    <script src="util.js"></script>
+    <script src="api.js"></script>
+    <script src="transport.js"></script>
+    <script src="auth-ui.js"></script>
+    <script src="group-ui.js"></script>
+    <script src="app.js"></script>
+    <script>App.start();</script>
+</body>
+
+</html>

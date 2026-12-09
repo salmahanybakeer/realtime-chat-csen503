@@ -1,0 +1,204 @@
+/*
+  style.css - mobile-first styles for the phone web app.
+  Owner: Member 3. Used by index.html.
+  Classes set by app.js: online / connecting / offline (status dot),
+  chat-row parts (chat list), msg / mine / pending (messages).
+*/
+
+/* Make the `hidden` attribute always win, even over display: flex below. */
+[hidden] { display: none !important; }
+
+/* Widths include padding and borders, so sizes add up as expected. */
+* { box-sizing: border-box; }
+
+/* Whole page: no outer margin, full height, the phone's own font. */
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;   /* 16px or more stops iPhones from zooming in when you type */
+  background: #f0f2f5;
+  color: #111;
+}
+
+/* Chat view fills the screen as a column: top bar, then the active screen. */
+#chat-view {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;    /* dvh = the height you can actually see, even with the phone's address bar */
+}
+
+/* Top bar: one row of controls; wraps onto 2 lines on narrow phones. */
+.top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  padding-top: max(8px, env(safe-area-inset-top));  /* stay clear of the notch */
+  background: #075e54;
+}
+.top-bar select,
+.top-bar button {
+  font: inherit;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+}
+
+/* Status dot: a small circle. app.js swaps its class. */
+#status-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+#status-dot.online     { background: #25d366; } /* green  */
+#status-dot.connecting { background: #f5a623; } /* orange */
+#status-dot.offline    { background: #e53935; } /* red    */
+
+/* Each screen fills the space under the top bar and scrolls on its own. */
+.screen {
+  flex: 1;
+  min-height: 0;     /* lets a flex child shrink, so its own scrollbar works */
+  display: flex;
+  flex-direction: column;
+}
+
+/* Chat list: no bullets, white background, scrolls when long. */
+#chat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  background: #fff;
+}
+
+/* One row per chat, built by app.js:
+   li.chat-row[.online] > span.online-dot + div.chat-info(.chat-name, .chat-last) + span.badge */
+.chat-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-bottom: 1px solid #e5e5e5;
+  cursor: pointer;
+}
+.chat-row:active { background: #f0f0f0; }   /* feedback when tapped */
+
+/* Green dot only when the row has the class "online" (set by app.js). */
+.online-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.chat-row.online .online-dot { background: #25d366; }
+
+/* Name above last message; a long last message is cut with "..." instead of wrapping. */
+.chat-info { flex: 1; min-width: 0; }
+.chat-name { font-weight: 600; }
+.chat-last {
+  color: #667;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Unread badge: a green pill with the count. */
+.badge {
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 11px;
+  background: #25d366;
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Conversation header: back arrow + chat name. */
+.conversation-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: #fff;
+  border-bottom: 1px solid #e5e5e5;
+}
+.conversation-header h2 { margin: 0; font-size: 18px; }
+#back-button {
+  font-size: 20px;
+  background: none;
+  border: none;
+  padding: 4px 8px;
+}
+
+/* Chat log: takes the free space and scrolls; messages stack top to bottom. */
+#chat-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #ece5dd;
+}
+
+/* One message bubble, built by app.js:
+   div.msg[.mine][.pending] > div.msg-sender (groups) + div.msg-text + div.msg-meta (+ div.msg-error)
+   pre-wrap keeps line breaks and spaces exactly as typed;
+   overflow-wrap: anywhere breaks very long words so they never stretch the page. */
+.msg {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 80%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fff;
+  align-self: flex-start;     /* others' messages on the left */
+}
+.msg.mine {
+  align-self: flex-end;       /* my messages on the right */
+  background: #dcf8c6;
+}
+
+/* Pending = not yet confirmed by the server: faded, with a clock instead of a tick. */
+.msg.pending { opacity: 0.6; }
+.msg-meta {
+  font-size: 11px;
+  color: #667;
+  text-align: right;
+}
+.msg.mine.pending .msg-meta::after       { content: " \1F553"; }  /* clock */
+.msg.mine:not(.pending) .msg-meta::after { content: " \2713"; }   /* tick  */
+
+/* Sender name above group messages from others. */
+.msg-sender { font-size: 12px; font-weight: 600; color: #075e54; }
+
+/* Red note under a message the server refused. */
+.msg-error { font-size: 12px; color: #e53935; }
+
+/* Message box: the text area grows sideways, Send on the right; clear of the iPhone home bar. */
+.composer {
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  background: #f0f0f0;
+}
+#message-input {
+  flex: 1;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid #ccc;
+  border-radius: 18px;
+  resize: none;
+}
+#send-button {
+  font: inherit;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 18px;
+  background: #075e54;
+  color: #fff;
+}
