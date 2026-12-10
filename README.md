@@ -31,7 +31,7 @@ A real-time messaging app: one laptop runs the server, and each team member's ph
 ## How to run
 
 ```bash
-git clone https://github.com/<owner>/realtime-chat-csen503.git
+git clone https://github.com/salmahanybakeer/realtime-chat-csen503.git
 cd realtime-chat-csen503
 npm install
 npm start
